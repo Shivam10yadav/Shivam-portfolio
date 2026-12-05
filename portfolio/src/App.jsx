@@ -76,6 +76,7 @@ import Projects from "./components/Projetcs";
 import Education from "./components/Education";
 import Contact from "./components/Contact";
 import Experience from "./components/Experience";
+import ResumeSection from "./components/ResumeSection";
 
 
 
@@ -602,83 +603,7 @@ function Portfolio({ theme, toggleTheme }) {
 
       <div className="max-w-2xl mx-auto px-6 py-16">
         {/* Resume */}
-        <Section id="resume" title="Resume" index={1}>
-          <div className="flex flex-col sm:flex-row items-center gap-6 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-6 sm:p-7">
-            <motion.a
-              href="/resume.pdf"
-              target="_blank"
-              rel="noreferrer"
-              whileHover={{ y: -4, rotate: -1 }}
-              className="relative shrink-0 block"
-            >
-              <div className="absolute top-2 left-2 w-32 h-44 rounded-lg bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700" />
-              <div className="absolute top-1 left-1 w-32 h-44 rounded-lg bg-neutral-50 dark:bg-neutral-800/70 border border-neutral-200 dark:border-neutral-700" />
-
-              <div className="relative w-32 h-44 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 shadow-sm p-3 overflow-hidden">
-                <div className="h-2.5 w-14 rounded-full bg-neutral-800 dark:bg-neutral-200 mb-1.5" />
-                <div className="h-1.5 w-10 rounded-full bg-neutral-300 dark:bg-neutral-700 mb-3" />
-
-                <div className="space-y-1.5">
-                  <div className="h-1 w-full rounded-full bg-neutral-200 dark:bg-neutral-700" />
-                  <div className="h-1 w-5/6 rounded-full bg-neutral-200 dark:bg-neutral-700" />
-                  <div className="h-1 w-full rounded-full bg-neutral-200 dark:bg-neutral-700" />
-                  <div className="h-1 w-2/3 rounded-full bg-neutral-200 dark:bg-neutral-700" />
-                </div>
-
-                <div className="h-1.5 w-12 rounded-full bg-neutral-300 dark:bg-neutral-700 mt-3 mb-1.5" />
-                <div className="space-y-1.5">
-                  <div className="h-1 w-full rounded-full bg-neutral-200 dark:bg-neutral-700" />
-                  <div className="h-1 w-4/5 rounded-full bg-neutral-200 dark:bg-neutral-700" />
-                </div>
-
-                <div
-                  className="absolute bottom-0 right-0 h-8 w-8 opacity-80"
-                  style={{
-                    background:
-                      "linear-gradient(135deg, transparent 50%, #e5e7eb 50%)",
-                  }}
-                />
-              </div>
-            </motion.a>
-
-            <div className="flex-1 text-center sm:text-left">
-              <h3
-                className="font-semibold text-neutral-900 dark:text-white text-lg"
-                style={{ fontFamily: "'Space Grotesk', sans-serif" }}
-              >
-                My Resume
-              </h3>
-              <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1 max-w-sm">
-                A quick one-page summary of my skills, projects, and education —
-                view it in your browser or download a copy.
-              </p>
-
-              <div className="flex flex-wrap justify-center sm:justify-start gap-3 mt-4">
-                <motion.a
-                  href="/resume.pdf"
-                  target="_blank"
-                  rel="noreferrer"
-                  whileHover={{ y: -2, scale: 1.03 }}
-                  whileTap={{ scale: 0.97 }}
-                  className="inline-flex items-center gap-2 rounded-full bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 text-sm font-medium px-5 py-2.5"
-                >
-                  Open in new tab <FaArrowRight size={12} />
-                </motion.a>
-
-                <motion.a
-                  href="/resume.pdf"
-                  download
-                  whileHover={{ y: -2, scale: 1.03 }}
-                  whileTap={{ scale: 0.97 }}
-                  className="inline-flex items-center gap-2 rounded-full border border-neutral-300 dark:border-neutral-700 text-neutral-700 dark:text-neutral-300 text-sm font-medium px-5 py-2.5"
-                >
-                  Download
-                </motion.a>
-              </div>
-            </div>
-          </div>
-        </Section>
-
+<ResumeSection Section={Section} />
         {/* About */}
    <About/>
 
