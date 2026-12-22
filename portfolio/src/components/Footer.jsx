@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { gsap } from "gsap";
+import Signature from "./Signature";
 import {
   FaArrowUp,
   FaGithub,
@@ -231,7 +232,6 @@ const ArrowUpRight = () => (
 );
 
 export default function Footer() {
-  const words = ["SHIVAM", "YADAV"];
   const [time, setTime] = useState("");
   const [copied, setCopied] = useState(false);
 
@@ -260,7 +260,6 @@ export default function Footer() {
     }
   };
 
-  let letterIndex = 0;
 
   return (
     <footer id="contact" className="relative text-white">
@@ -326,40 +325,12 @@ export default function Footer() {
             </button>
           </div>
 
-          {/* huge name */}
-          <motion.h2
-            initial="hidden"
-            whileInView="show"
-            viewport={{ once: true, amount: 0.4 }}
-            aria-label="Shivam Yadav"
-            className="mt-14 flex flex-col items-center font-black uppercase leading-[0.92] md:mt-24 md:flex-row md:justify-center md:gap-[0.28em]"
-            style={{
-              fontFamily: "'Space Grotesk', sans-serif",
-              fontSize: "clamp(3.5rem, 21vw, 9rem)",
-            }}
-          >
-            <style>{`@media (min-width:768px){.ftr-name{font-size:clamp(4rem,12.5vw,14rem)}}`}</style>
-            {words.map((word) => (
-              <span key={word} className="ftr-name flex overflow-hidden py-2" aria-hidden="true">
-                {word.split("").map((letter) => {
-                  const i = letterIndex++;
-                  return (
-                    <motion.span
-                      key={i}
-                      variants={{
-                        hidden: { y: 180, opacity: 0, letterSpacing: "0.45em" },
-                        show: { y: 0, opacity: 1, letterSpacing: "-0.06em" },
-                      }}
-                      transition={{ duration: 1, delay: i * 0.04, ease: [0.22, 1, 0.36, 1] }}
-                      className="inline-block bg-gradient-to-b from-white via-white to-white/25 bg-clip-text text-transparent"
-                    >
-                      {letter}
-                    </motion.span>
-                  );
-                })}
-              </span>
-            ))}
-          </motion.h2>
+        {/* signed name */}
+
+
+          <div className="mt-10 flex justify-center md:justify-end">
+  <Signature />
+</div>
 
           {/* bio + links */}
           <div className="mt-14 flex flex-col gap-10 border-t border-white/10 pt-8 md:mt-20 md:flex-row md:items-start md:justify-between">
