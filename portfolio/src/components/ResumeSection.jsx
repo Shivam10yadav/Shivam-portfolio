@@ -112,7 +112,16 @@ function playTearSound() {
 const KEY = "h-11 flex-1 grid place-items-center rounded-[12px] bg-[#262626] text-[13.5px] font-semibold text-white border border-[#525252] shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_2.5px_0_#000000] outline-none focus-visible:ring-2 focus-visible:ring-white active:translate-y-[2px]";
 
 /* ---------- Popup ---------- */
+// Just the pages, floating on the blurred site. A click anywhere outside them closes it.
 function ResumeModal({ open, onClose }) {
+  const [pages, setPages] = useState(0);
+  const [screen, setScreen] = useState(0);
+  useEffect(() => {
+    const measure = () => setScreen(document.documentElement.clientWidth);
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
   useEffect(() => {
     if (!open) return;
     const onKey = (e) => e.key === "Escape" && onClose();
@@ -125,30 +134,43 @@ function ResumeModal({ open, onClose }) {
     };
   }, [open, onClose]);
 
+  const width = Math.min(760, screen - 32);
+  const icon = "grid h-10 w-10 place-items-center rounded-full bg-black/60 text-white outline-none focus-visible:ring-2 focus-visible:ring-white";
+
   return createPortal(
     <AnimatePresence>
       {open && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-8 bg-[#171717]/60 backdrop-blur-sm">
-          <motion.div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Resume"
-            onClick={(e) => e.stopPropagation()}
-            initial={{ scale: 0.9, y: 40 }}
-            animate={{ scale: 1, y: 0 }}
-            exit={{ scale: 0.95, y: 20 }}
-            transition={{ type: "spring", stiffness: 300, damping: 28 }}
-            className="flex flex-col w-full max-w-4xl h-[88vh] rounded-2xl overflow-hidden bg-white dark:bg-[#171717] shadow-2xl"
-          >
-            <div className="flex items-center justify-between px-4 h-14 shrink-0 text-[#171717] dark:text-white">
-              <h3 className="font-semibold font-['Space_Grotesk']">My Resume</h3>
-              <div className="flex items-center gap-4">
-                <a href={RESUME_URL} download aria-label="Download resume"><FaDownload /></a>
-                <button onClick={onClose} aria-label="Close"><FaTimes /></button>
-              </div>
-            </div>
-            <iframe src={`${RESUME_URL}#view=FitH`} title="Resume" className="flex-1 w-full" />
-          </motion.div>
+        <motion.div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Resume"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onClick={onClose}
+          className="fixed inset-0 z-[100] overflow-y-auto overscroll-contain bg-black/40 backdrop-blur-md"
+        >
+          <div className="fixed right-3 top-3 z-10 flex gap-2" onClick={(e) => e.stopPropagation()}>
+            <a href={RESUME_URL} download aria-label="Download resume" className={icon}><FaDownload /></a>
+            <button type="button" autoFocus onClick={onClose} aria-label="Close" className={icon}><FaTimes /></button>
+          </div>
+          <div className="flex min-h-full items-center justify-center px-4 py-16">
+            <motion.div
+              onClick={(e) => e.stopPropagation()}
+              initial={{ scale: 0.6, y: 60 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.6, y: 60 }}
+              transition={{ type: "spring", stiffness: 300, damping: 28 }}
+              className="shadow-2xl"
+              style={{ width }}
+            >
+              <Document file={RESUME_URL} loading={null} onLoadSuccess={({ numPages }) => setPages(numPages)}>
+                {Array.from({ length: pages }, (_, i) => (
+                  <Page key={i} pageNumber={i + 1} width={width} renderTextLayer={false} renderAnnotationLayer={false} />
+                ))}
+              </Document>
+            </motion.div>
+          </div>
         </motion.div>
       )}
     </AnimatePresence>,
@@ -237,6 +259,7 @@ export default function ResumeSection({ Section }) {
 
   /* ---- Pull to tear ---- */
   const drag = useRef(null);
+  const dragged = useRef(false); // tells a click apart from a pull
   const follow = () => {
     const d = drag.current;
     if (!d) return;
@@ -255,6 +278,7 @@ export default function ResumeSection({ Section }) {
   const down = (e) => {
     if ((phase !== "printed" && phase !== "torn") || drag.current || (e.pointerType === "mouse" && e.button !== 0)) return;
     e.currentTarget.setPointerCapture(e.pointerId);
+    dragged.current = false;
     [x, y, r, grip].forEach((m) => m.stop());
     grip.set(0);
     drag.current = { id: e.pointerId, sx: e.clientX, sy: e.clientY, bx: x.get(), by: phase === "torn" ? y.get() : 0, dx: 0, dy: 0, free: phase === "torn", held: 0 };
@@ -264,6 +288,7 @@ export default function ResumeSection({ Section }) {
     if (!d || d.id !== e.pointerId) return;
     d.dx = e.clientX - d.sx;
     d.dy = e.clientY - d.sy;
+    if (Math.hypot(d.dx, d.dy) > 6) dragged.current = true;
     if (!d.free && d.dy > TEAR) {
       d.held = d.dy * (1 - HOLD);
       d.free = true;
@@ -348,8 +373,9 @@ export default function ResumeSection({ Section }) {
               onPointerMove={move}
               onPointerUp={up}
               onPointerCancel={up}
+              onClick={() => out && !dragged.current && setOpen(true)}
               style={{ transform: paper, opacity: fade, transformOrigin: "50% 0%" }}
-              className={`touch-pan-y will-change-transform ${out ? "cursor-grab active:cursor-grabbing" : ""}`}
+              className={`touch-pan-y will-change-transform ${out ? "cursor-pointer active:cursor-grabbing" : ""}`}
             >
               <div className="[filter:drop-shadow(0_1px_1px_rgba(40,30,10,0.2))_drop-shadow(0_16px_16px_rgba(40,30,10,0.2))]">
                 {!cut && <span aria-hidden className="absolute inset-x-0 -top-12 h-[49px] bg-[#ffffff]" />}
