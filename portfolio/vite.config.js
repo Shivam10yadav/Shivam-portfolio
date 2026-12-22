@@ -8,6 +8,12 @@ export default defineConfig({
     tailwindcss(),
   ],
 
+  resolve: {
+    alias: [
+      { find: /^pdfjs-dist$/, replacement: "pdfjs-dist/legacy/build/pdf.mjs" },
+    ],
+  },
+
   test: {
     globals: true,
     environment: "jsdom",
