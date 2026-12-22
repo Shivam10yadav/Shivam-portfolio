@@ -6,7 +6,6 @@
 // standing at the bottom-right, so the letters render ~2.5x larger than
 // squeezing the wide desktop layout. The desktop layout is untouched.
 import * as React from "react";
-import { createGarden } from "./flowerGarden";
 
 const useIsoLayoutEffect = typeof window !== "undefined" ? React.useLayoutEffect : React.useEffect;
 
@@ -417,6 +416,314 @@ function layoutPoster(left, giant, right, compact = false) {
 }
 // #endregion layout
 
+// #region liquid
+// Liquid cursor: ripples are added into a half-resolution "height" texture, and a
+// second pass bends a live copy of the poster with it. The copy is repainted each
+// frame from the SVG itself, so rolling letters and the waving hand stay live.
+// The canvas is only visible while ripples are alive; at rest you see the real SVG.
+const RIPPLE_VS = `#version 300 es
+layout(location=0) in vec2 aQuad;
+layout(location=1) in vec4 aRipple; // x, y, radius, strength
+layout(location=2) in float aAngle;
+uniform vec2 uRes;
+out vec2 vLocal; out float vStrength; out float vAngle;
+void main(){
+  vec2 local = aQuad * 1.15;
+  vec2 px = aRipple.xy + local * aRipple.z;
+  gl_Position = vec4(px.x / uRes.x * 2.0 - 1.0, 1.0 - px.y / uRes.y * 2.0, 0.0, 1.0);
+  vLocal = local; vStrength = aRipple.w; vAngle = aAngle;
+}`;
+const RIPPLE_FS = `#version 300 es
+precision highp float;
+in vec2 vLocal; in float vStrength; in float vAngle;
+out vec4 outColor;
+void main(){
+  float a = atan(vLocal.y, vLocal.x) + vAngle;
+  float rd = length(vLocal) * (1.0 + 0.07 * sin(3.0 * a) + 0.05 * sin(5.0 * a + 1.7));
+  float v = (1.0 - smoothstep(0.5, 1.0, rd)) * mix(0.45, 1.0, smoothstep(0.0, 0.55, rd)) * vStrength;
+  outColor = vec4(v, 0.0, 0.0, 1.0);
+}`;
+const SCENE_VS = `#version 300 es
+layout(location=0) in vec2 aQuad;
+out vec2 vUv;
+void main(){ vUv = aQuad * 0.5 + 0.5; gl_Position = vec4(aQuad, 0.0, 1.0); }`;
+const SCENE_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uField; uniform sampler2D uScene;
+uniform vec2 uRes; uniform float uScale;
+out vec4 outColor;
+void main(){
+  float v = texture(uField, vUv).r;
+  float ang = 6.28318530718 * v;
+  vec2 p = vec2(vUv.x, 1.0 - vUv.y) * uRes + vec2(sin(ang), cos(ang)) * v * 150.0 * uScale;
+  outColor = texture(uScene, p / uRes);
+}`;
+
+// Paints one SVG node (and its children) onto a 2D canvas as it looks right now.
+function paintSvg(ctx, el, alpha, box, dpr) {
+  const tag = el.tagName;
+  if (tag === "defs" || tag === "clipPath" || tag === "style" || tag === "title") return;
+  const cs = getComputedStyle(el);
+  if (cs.display === "none" || cs.visibility === "hidden") return;
+  const a = alpha * parseFloat(cs.opacity);
+  if (a < 0.01) return;
+  const use = (node) => {
+    const m = node.getScreenCTM();
+    if (!m) return false;
+    ctx.setTransform(m.a * dpr, m.b * dpr, m.c * dpr, m.d * dpr, (m.e - box.left) * dpr, (m.f - box.top) * dpr);
+    return true;
+  };
+  const n = (name) => parseFloat(el.getAttribute(name)) || 0;
+
+  if (tag === "g" || tag === "svg") {
+    ctx.save();
+    const ref = /url\(#(.+?)\)/.exec(el.getAttribute("clip-path") || "");
+    if (ref && use(el)) {
+      const d = document.getElementById(ref[1])?.querySelector("path")?.getAttribute("d");
+      if (d) ctx.clip(new Path2D(d));
+    }
+    if (tag === "svg" && el.ownerSVGElement && cs.overflow !== "visible" && use(el.parentNode)) {
+      ctx.beginPath();
+      ctx.rect(n("x"), n("y"), n("width"), n("height"));
+      ctx.clip();
+    }
+    for (const child of el.children) paintSvg(ctx, child, a, box, dpr);
+    ctx.restore();
+    return;
+  }
+
+  if (!use(el)) return;
+  ctx.globalAlpha = a;
+  let path = null;
+  if (tag === "path") path = new Path2D(el.getAttribute("d") || "");
+  else if (tag === "circle" || tag === "ellipse") {
+    path = new Path2D();
+    const circle = tag === "circle";
+    path.ellipse(n("cx"), n("cy"), n(circle ? "r" : "rx"), n(circle ? "r" : "ry"), 0, 0, Math.PI * 2);
+  } else if (tag === "rect") {
+    path = new Path2D();
+    if (path.roundRect) path.roundRect(n("x"), n("y"), n("width"), n("height"), n("rx"));
+    else path.rect(n("x"), n("y"), n("width"), n("height"));
+  } else if (tag !== "text") return;
+
+  const filled = cs.fill !== "none";
+  const stroked = cs.stroke !== "none";
+  if (filled) ctx.fillStyle = cs.fill;
+  if (stroked) {
+    ctx.strokeStyle = cs.stroke;
+    ctx.lineWidth = parseFloat(cs.strokeWidth) || 1;
+    ctx.lineCap = cs.strokeLinecap;
+    ctx.lineJoin = cs.strokeLinejoin;
+    ctx.miterLimit = parseFloat(cs.strokeMiterlimit) || 4;
+    const dash = el.hasAttribute("pathLength") ? "none" : cs.strokeDasharray;
+    ctx.setLineDash(dash === "none" ? [] : dash.split(/[ ,]+/).map(parseFloat));
+  }
+  if (path) {
+    if (filled) ctx.fill(path);
+    if (stroked) ctx.stroke(path);
+  } else {
+    ctx.font = cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily;
+    if ("letterSpacing" in ctx) ctx.letterSpacing = cs.letterSpacing === "normal" ? "0px" : cs.letterSpacing;
+    ctx.textAlign = { middle: "center", end: "right" }[cs.textAnchor] || "left";
+    if (filled) ctx.fillText(el.textContent, n("x"), n("y"));
+  }
+}
+
+const MAX_RIPPLES = 160;
+const RIPPLE_LIFE = 2.6;
+
+function createLiquid(root, canvas, getSvg) {
+  const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, depth: false });
+  if (!gl) return null;
+  gl.getExtension("EXT_color_buffer_float");
+  gl.getExtension("EXT_color_buffer_half_float");
+
+  const program = (vs, fs) => {
+    const p = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      gl.attachShader(p, sh);
+      gl.deleteShader(sh);
+    }
+    gl.linkProgram(p);
+    return gl.getProgramParameter(p, gl.LINK_STATUS) ? p : null;
+  };
+  const rippleProg = program(RIPPLE_VS, RIPPLE_FS);
+  const sceneProg = program(SCENE_VS, SCENE_FS);
+  if (!rippleProg || !sceneProg) return null;
+
+  const quad = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
+  const data = new Float32Array(MAX_RIPPLES * 5);
+  const inst = gl.createBuffer();
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, inst);
+  gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
+  for (const [loc, size, offset] of [[1, 4, 0], [2, 1, 16]]) {
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 20, offset);
+    gl.vertexAttribDivisor(loc, 1);
+  }
+
+  const texture = () => {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  };
+  const sceneTex = texture();
+  const fieldTex = texture();
+  const fbo = gl.createFramebuffer();
+  const copy = document.createElement("canvas");
+  const ctx = copy.getContext("2d");
+  let fieldW = 0;
+  let fieldH = 0;
+
+  const sizeField = (w, h) => {
+    if (w === fieldW && h === fieldH) return;
+    fieldW = w;
+    fieldH = h;
+    gl.bindTexture(gl.TEXTURE_2D, fieldTex);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    for (const [inner, type] of [[gl.RGBA16F, gl.HALF_FLOAT], [gl.RGBA8, gl.UNSIGNED_BYTE]]) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, inner, w, h, 0, gl.RGBA, type, null);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fieldTex, 0);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) break;
+    }
+  };
+
+  let ripples = [];
+  let raf = 0;
+  let angle = 0;
+  let sweepStart = 0;
+  let last = { x: -1e9, y: -1e9, t: 0 };
+
+  const add = (x, y, now) => {
+    if (ripples.length >= MAX_RIPPLES) ripples.shift();
+    ripples.push({ x, y, birth: now, angle: (angle += 2.4) });
+  };
+
+  const frame = (now) => {
+    raf = 0;
+    const svg = getSvg();
+    const box = root.getBoundingClientRect();
+    if (!svg || !box.width || !box.height) return;
+
+    if (sweepStart) {
+      const p = Math.min(1, (now - sweepStart) / 1300);
+      add(box.width * (0.04 + 0.92 * p), box.height * (0.45 + 0.12 * Math.sin(6.8 * p)), now);
+      if (p >= 1) sweepStart = 0;
+    }
+    ripples = ripples.filter((r) => (now - r.birth) / 1000 < RIPPLE_LIFE);
+    if (!ripples.length) {
+      canvas.style.visibility = "hidden";
+      return;
+    }
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2, 3000 / box.width);
+    const w = Math.round(box.width * dpr);
+    const h = Math.round(box.height * dpr);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = copy.width = w;
+      canvas.height = copy.height = h;
+    }
+    if (copy.width !== w || copy.height !== h) {
+      copy.width = w;
+      copy.height = h;
+    }
+    const scale = Math.max(0.45, Math.min(1.4, Math.min(box.width, box.height) / 850));
+
+    ripples.forEach((r, i) => {
+      const t = (now - r.birth) / 1000;
+      const u = Math.max(0, Math.min(1, (t - 2) / 0.6));
+      data.set(
+        [r.x, r.y, (600 - 410 * Math.exp(-t / 0.9)) * scale * 0.5, 0.5 * Math.exp(-t / 0.33) * (1 - u * u * (3 - 2 * u)), r.angle + 0.5 * t],
+        i * 5
+      );
+    });
+
+    // copy of the poster as it looks this frame
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = getComputedStyle(root).backgroundColor;
+    ctx.fillRect(0, 0, w, h);
+    paintSvg(ctx, svg, 1, box, dpr);
+
+    // pass 1: ripple field
+    sizeField(Math.max(1, Math.round(box.width / 2)), Math.max(1, Math.round(box.height / 2)));
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.viewport(0, 0, fieldW, fieldH);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.useProgram(rippleProg);
+    gl.uniform2f(gl.getUniformLocation(rippleProg, "uRes"), box.width, box.height);
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, inst);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, data.subarray(0, ripples.length * 5));
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, ripples.length);
+    gl.disable(gl.BLEND);
+
+    // pass 2: bend the poster
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, w, h);
+    gl.useProgram(sceneProg);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, sceneTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, copy);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, fieldTex);
+    gl.uniform1i(gl.getUniformLocation(sceneProg, "uField"), 0);
+    gl.uniform1i(gl.getUniformLocation(sceneProg, "uScene"), 1);
+    gl.uniform2f(gl.getUniformLocation(sceneProg, "uRes"), box.width, box.height);
+    gl.uniform1f(gl.getUniformLocation(sceneProg, "uScale"), scale);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+    canvas.style.visibility = "visible";
+    raf = requestAnimationFrame(frame);
+  };
+
+  const schedule = () => {
+    if (!raf) raf = requestAnimationFrame(frame);
+  };
+  const clear = () => {
+    cancelAnimationFrame(raf);
+    raf = 0;
+    sweepStart = 0;
+    ripples = [];
+    canvas.style.visibility = "hidden";
+  };
+
+  return {
+    move(clientX, clientY) {
+      const now = performance.now();
+      const box = root.getBoundingClientRect();
+      const x = clientX - box.left;
+      const y = clientY - box.top;
+      if (now - last.t < 15 || Math.hypot(x - last.x, y - last.y) <= 1) return;
+      last = { x, y, t: now };
+      add(x, y, now);
+      schedule();
+    },
+    sweep() {
+      sweepStart = performance.now();
+      schedule();
+    },
+    clear,
+  };
+}
+// #endregion liquid
+
 const AZ = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const hash = (n) => {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -504,9 +811,8 @@ export default function WavingPortfolioLanding({
   const readyRef = React.useRef(false);
   const reducedRef = React.useRef(false);
   const rerollRef = React.useRef(null);
-  const gardenBackRef = React.useRef(null);
-  const gardenFrontRef = React.useRef(null);
-  const gardenRef = React.useRef(null);
+  const liquidCanvasRef = React.useRef(null);
+  const liquidRef = React.useRef(null);
 
   const [run, setRun] = React.useState(0);
   const [reduced, setReduced] = React.useState(false);
@@ -621,33 +927,34 @@ export default function WavingPortfolioLanding({
   );
   const letters = L.cells.map((c) => c.ch).join("") || "ABC";
 
-  // Flower garden (Type Garden's growth engine). Draws behind and in front of the
-  // letters on two canvases that share the poster's coordinate system.
+  // Liquid cursor
   React.useEffect(() => {
-    const g = createGarden({ density: 1, boil: true });
-    g.attach({ root: rootRef, svg: svgRef, back: gardenBackRef, front: gardenFrontRef });
-    gardenRef.current = g;
-    g.start();
-    return () => {
-      g.destroy();
-      gardenRef.current = null;
+    if (reduced) return;
+    const liquid = createLiquid(rootRef.current, liquidCanvasRef.current, () => svgRef.current);
+    liquidRef.current = liquid;
+    const root = rootRef.current;
+    const onTouch = (e) => {
+      if (!readyRef.current) return;
+      for (const t of e.changedTouches) liquid?.move(t.clientX, t.clientY);
     };
-  }, []);
-  React.useEffect(() => {
-    // every rose gets its own colour; stems and leaves are greens (override via the palette/leaves arrays)
-    gardenRef.current?.setColors({ vein: paper });
-  }, [paper]);
-  React.useEffect(() => {
-    gardenRef.current?.setStatic(reduced);
+    root.addEventListener("touchstart", onTouch, { passive: true });
+    root.addEventListener("touchmove", onTouch, { passive: true });
+    return () => {
+      root.removeEventListener("touchstart", onTouch);
+      root.removeEventListener("touchmove", onTouch);
+      liquid?.clear();
+      liquidRef.current = null;
+    };
   }, [reduced]);
+  // one automatic ripple across the poster when the intro finishes
   React.useEffect(() => {
-    gardenRef.current?.setLayout(L.cells, L.width, L.height);
-  }, [L]);
-  // (re)plant when the intro starts / replays; flowers begin once the letters have landed
-  React.useEffect(() => {
-    if (!entered) return;
-    gardenRef.current?.restart(performance.now() + (playing ? 3000 : 150));
-  }, [entered, run, playing]);
+    if (!ready || !entered) return;
+    const id = window.setTimeout(() => liquidRef.current?.sweep(), 300);
+    return () => {
+      clearTimeout(id);
+      liquidRef.current?.clear();
+    };
+  }, [ready, entered, run]);
 
   const nameU = name.toUpperCase();
   const yearU = year.toUpperCase();
@@ -732,7 +1039,7 @@ export default function WavingPortfolioLanding({
 
   const onMove = (e) => {
     if (reduced || e.pointerType === "touch") return;
-    gardenRef.current?.setPointer(e.clientX, e.clientY);
+    if (readyRef.current) liquidRef.current?.move(e.clientX, e.clientY);
     const px = e.clientX;
     const py = e.clientY;
     cancelAnimationFrame(frame.current);
@@ -752,8 +1059,6 @@ export default function WavingPortfolioLanding({
       mv(parLettersRef.current, mx * -14, my * -8);
       mv(parLinesRef.current, mx * -5, my * -3);
       mv(parCharRef.current, mx * 9, 0);
-      mv(gardenBackRef.current, mx * -14, my * -8);
-      mv(gardenFrontRef.current, mx * -14, my * -8);
       if (!h) return;
       const dx = px - (h.left + h.width / 2);
       const dy = py - (h.top + h.height / 2);
@@ -767,9 +1072,8 @@ export default function WavingPortfolioLanding({
   };
 
   const onLeave = () => {
-    gardenRef.current?.setPointer(null);
     cancelAnimationFrame(frame.current);
-    for (const el of [parLettersRef.current, parLinesRef.current, parCharRef.current, gardenBackRef.current, gardenFrontRef.current])
+    for (const el of [parLettersRef.current, parLinesRef.current, parCharRef.current])
       if (el) el.style.transform = "translate(0px,0px)";
     const c = parCharRef.current;
     if (c) for (const v of ["--wpl-ex", "--wpl-ey", "--wpl-hr"]) c.style.setProperty(v, "0");
@@ -777,10 +1081,6 @@ export default function WavingPortfolioLanding({
 
   const onDown = (e) => {
     if (reduced) return;
-    if (e.pointerType === "touch") {
-      gardenRef.current?.setPointer(e.clientX, e.clientY);
-      later(() => gardenRef.current?.setPointer(null), 1400);
-    }
     if (e.target.closest("button,.wpl-char,.wpl-cell")) return;
     sfx.click(4800, 0.3, 0.03);
     const r = rootRef.current?.getBoundingClientRect();
@@ -805,7 +1105,6 @@ export default function WavingPortfolioLanding({
     const now = performance.now();
     if (now - (lastRoll.current[i] ?? 0) < 750) return;
     lastRoll.current[i] = now;
-    gardenRef.current?.regrow(i);
     ratchet((ms, fn) => later(fn, ms), 0, 600, 6, 2800, 0.28);
     later(() => sfx.click(1500, 0.4, 0.05), 640);
     setRolls((r) => {
@@ -897,8 +1196,9 @@ export default function WavingPortfolioLanding({
         </button>
       )}
 
+      <canvas ref={liquidCanvasRef} className="wpl-liquid" aria-hidden="true" />
+
       <div className="wpl-stage" key={run} style={entered ? undefined : { display: "none" }}>
-        <canvas ref={gardenBackRef} className="wpl-gcv wpl-gcv-b" aria-hidden="true" />
         <svg ref={svgRef} className="wpl-poster" viewBox={"0 0 " + L.width + " " + L.height} preserveAspectRatio="xMidYMid meet">
           <g ref={parLinesRef} className="wpl-par-lines" aria-hidden="true">
             {compact ? (
@@ -979,8 +1279,6 @@ export default function WavingPortfolioLanding({
             </g>
           )}
         </svg>
-
-        <canvas ref={gardenFrontRef} className="wpl-gcv wpl-gcv-f" aria-hidden="true" />
 
         {playing && !ready && (
           <div className="wpl-storm" aria-hidden="true">
@@ -1367,10 +1665,8 @@ const WPL_CSS = `
 .wpl-par-letters{transform:translate(calc(var(--wpl-mx,0) * -14px),calc(var(--wpl-my,0) * -8px));transition:transform .7s cubic-bezier(.2,.8,.2,1)}
 .wpl-par-lines{transform:translate(calc(var(--wpl-mx,0) * -5px),calc(var(--wpl-my,0) * -3px));transition:transform .7s cubic-bezier(.2,.8,.2,1)}
 .wpl-par-char{transform:translate(calc(var(--wpl-mx,0) * 9px),0px);transition:transform .7s cubic-bezier(.2,.8,.2,1)}
-.wpl-gcv{position:absolute;left:0;top:0;width:100%;height:100%;max-width:none;pointer-events:none;transform:translate(calc(var(--wpl-mx,0) * -14px),calc(var(--wpl-my,0) * -8px));transition:transform .7s cubic-bezier(.2,.8,.2,1)}
-.wpl-gcv-b{z-index:1}
-.wpl-gcv-f{z-index:3}
-.wpl-par-letters,.wpl-par-lines,.wpl-par-char,.wpl-breathe,.wpl-gcv{will-change:transform}
+.wpl-liquid{position:absolute;left:0;top:0;width:100%;height:100%;max-width:none;pointer-events:none;visibility:hidden;z-index:3}
+.wpl-par-letters,.wpl-par-lines,.wpl-par-char,.wpl-breathe{will-change:transform}
 .wpl-draw{stroke-dasharray:1;stroke-dashoffset:0}
 .wpl-dot{transform-box:fill-box;transform-origin:center}
 .wpl-reel.is-rolling{animation:wpl-roll var(--dur,1s) var(--delay,0s) both}
