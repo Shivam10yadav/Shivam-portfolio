@@ -1,131 +1,267 @@
-import React from "react";
-import { ToolDock, ToolDockTile } from "./ToolDock";
+import React, { memo, useCallback, useLayoutEffect, useRef, useState } from "react";
 import {
-  FaReact,
-  FaNodeJs,
-  FaHtml5,
-  FaPython,
-  FaServer,
-  FaShieldAlt,
-  FaLaptopCode,
-  FaDatabase,
-  FaCode,
+  FaReact, FaNodeJs, FaHtml5, FaPython, FaServer, FaShieldAlt,
 } from "react-icons/fa";
 import {
-  SiJavascript,
-  SiTailwindcss,
-  SiRedux,
-  SiReactrouter,
-  SiFramer,
-  SiExpress,
-  SiSocketdotio,
-  SiAxios,
-  SiMongodb,
-  SiMysql,
-  SiFirebase,
-  SiVercel,
-  SiRender,
-  SiGit,
-  SiGithub,
-  SiGithubactions,
-  SiDocker,
+  SiJavascript, SiTailwindcss, SiRedux, SiReactrouter, SiFramer, SiExpress,
+  SiSocketdotio, SiAxios, SiMongodb, SiMysql, SiFirebase, SiVercel, SiRender,
+  SiGit, SiGithub, SiGithubactions, SiDocker,
 } from "react-icons/si";
 
-// One coloured app-icon tile: background colour + logo colour.
-const tile = (Icon, bg, fg = "#ffffff") => (
-  <ToolDockTile style={{ backgroundColor: bg }}>
-    <Icon
-      aria-hidden="true"
-      style={{ color: fg, width: "54%", height: "54%" }}
-    />
-  </ToolDockTile>
-);
-
-// Your full tech stack, grouped into 4 rounded cards.
+// [name, Icon, logo background, logo colour]
 const GROUPS = [
   {
     title: "Frontend",
-    note: "Interfaces & animation",
-    HeadIcon: FaLaptopCode,
+    brick: "#1d6fd8",
+    edge: "#124c99",
     items: [
-      { label: "React", icon: tile(FaReact, "#20232A", "#61DAFB") },
-      { label: "JavaScript", icon: tile(SiJavascript, "#F7DF1E", "#111111") },
-      { label: "HTML & CSS", icon: tile(FaHtml5, "#E34F26") },
-      { label: "Tailwind CSS", icon: tile(SiTailwindcss, "#0F172A", "#38BDF8") },
-      { label: "Redux", icon: tile(SiRedux, "#764ABC") },
-      { label: "React Router", icon: tile(SiReactrouter, "#CA4245") },
-      { label: "Framer Motion", icon: tile(SiFramer, "#0055FF") },
+      ["React", FaReact, "#20232A", "#61DAFB"],
+      ["JavaScript", SiJavascript, "#F7DF1E", "#111111"],
+      ["HTML & CSS", FaHtml5, "#E34F26"],
+      ["Tailwind", SiTailwindcss, "#0F172A", "#38BDF8"],
+      ["Redux", SiRedux, "#764ABC"],
+      ["Router", SiReactrouter, "#CA4245"],
+      ["Framer", SiFramer, "#0055FF"],
     ],
   },
   {
     title: "Backend",
-    note: "Servers & APIs",
-    HeadIcon: FaServer,
+    brick: "#1f8a46",
+    edge: "#125c2d",
     items: [
-      { label: "Node.js", icon: tile(FaNodeJs, "#3C873A") },
-      { label: "Express.js", icon: tile(SiExpress, "#111111") },
-      { label: "Python", icon: tile(FaPython, "#306998", "#FFD43B") },
-      { label: "REST APIs", icon: tile(FaServer, "#6366F1") },
-      { label: "JWT Authentication", icon: tile(FaShieldAlt, "#0F766E") },
-      { label: "Socket.io", icon: tile(SiSocketdotio, "#010101") },
-      { label: "Axios", icon: tile(SiAxios, "#5A29E4") },
+      ["Node.js", FaNodeJs, "#3C873A"],
+      ["Express", SiExpress, "#111111"],
+      ["Python", FaPython, "#306998", "#FFD43B"],
+      ["REST API", FaServer, "#6366F1"],
+      ["JWT Auth", FaShieldAlt, "#0F766E"],
+      ["Socket.io", SiSocketdotio, "#010101"],
+      ["Axios", SiAxios, "#5A29E4"],
     ],
   },
   {
     title: "Database & Cloud",
-    note: "Data & hosting",
-    HeadIcon: FaDatabase,
+    brick: "#c93434",
+    edge: "#8c2020",
     items: [
-      { label: "MongoDB", icon: tile(SiMongodb, "#13AA52") },
-      { label: "MySQL", icon: tile(SiMysql, "#00618A") },
-      { label: "Firebase", icon: tile(SiFirebase, "#2B2B2B", "#FFCA28") },
-      { label: "Vercel", icon: tile(SiVercel, "#000000") },
-      { label: "Render", icon: tile(SiRender, "#0B0B0B", "#46E3B7") },
+      ["MongoDB", SiMongodb, "#13AA52"],
+      ["MySQL", SiMysql, "#00618A"],
+      ["Firebase", SiFirebase, "#2B2B2B", "#FFCA28"],
+      ["Vercel", SiVercel, "#000000"],
+      ["Render", SiRender, "#0B0B0B", "#46E3B7"],
     ],
   },
   {
     title: "Tools & DevOps",
-    note: "Workflow & delivery",
-    HeadIcon: FaCode,
+    brick: "#4b5563",
+    edge: "#2b313b",
     items: [
-      { label: "Git", icon: tile(SiGit, "#F05032") },
-      { label: "GitHub", icon: tile(SiGithub, "#181717") },
-      { label: "GitHub Actions", icon: tile(SiGithubactions, "#2088FF") },
-      { label: "Docker", icon: tile(SiDocker, "#2496ED") },
+      ["Git", SiGit, "#F05032"],
+      ["GitHub", SiGithub, "#181717"],
+      ["GH Actions", SiGithubactions, "#2088FF"],
+      ["Docker", SiDocker, "#2496ED"],
     ],
   },
 ];
 
-export default function TechStack() {
+const ALL = GROUPS.flatMap(({ items, brick, edge }) =>
+  items.map(([name, Icon, bg, fg = "#fff"]) => ({
+    name, Icon, bg, fg, brick, edge,
+    studs: name.length > 6 ? 4 : 3, // out of 12 across the tower
+  }))
+);
+const BY_NAME = Object.fromEntries(ALL.map((t) => [t.name, t]));
+
+function Studs({ count, color, edge }) {
   return (
-    // Breaks out of the narrow column so the 2 x 2 cards have room.
-    <div className="relative left-1/2 w-[min(94vw,56rem)] -translate-x-1/2">
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-        {GROUPS.map(({ title, note, HeadIcon, items }) => (
-          <div
-            key={title}
-            className="rounded-3xl border border-neutral-200 bg-white p-5 shadow-sm dark:border-neutral-800 dark:bg-neutral-900/60"
-          >
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-neutral-900 text-white dark:bg-white dark:text-neutral-900">
-                <HeadIcon size={16} aria-hidden="true" />
+    <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-full flex">
+      {Array.from({ length: count }, (_, i) => (
+        <span key={i} className="flex flex-1 justify-center">
+          <span
+            className="h-[7px] w-[62%] max-w-[20px] rounded-t-[4px]"
+            style={{
+              backgroundColor: color,
+              boxShadow: `inset 0 2px 0 rgba(255,255,255,.35), inset -3px 0 0 ${edge}`,
+            }}
+          />
+        </span>
+      ))}
+    </span>
+  );
+}
+
+const brickStyle = (color, edge) => ({
+  backgroundColor: color,
+  boxShadow: `inset 0 1px 0 rgba(255,255,255,.35), inset 0 -5px 0 ${edge}, inset -1px 0 0 ${edge}`,
+});
+
+const Brick = memo(function Brick({ tech, onToggle, placed }) {
+  const { name, Icon, bg, fg, brick, edge, studs } = tech;
+  return (
+    <button
+      type="button"
+      data-brick={name}
+      onClick={() => onToggle(name)}
+      aria-label={`${placed ? "Remove" : "Add"} ${name}`}
+      className="relative flex h-11 w-full min-w-0 cursor-pointer touch-manipulation items-center gap-1.5 rounded-[4px] px-1.5 pb-1 text-left hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400"
+      style={brickStyle(brick, edge)}
+    >
+      <Studs count={studs} color={brick} edge={edge} />
+      <span
+        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md ring-1 ring-white/40"
+        style={{ backgroundColor: bg }}
+      >
+        <Icon aria-hidden="true" size={15} style={{ color: fg }} />
+      </span>
+      <span className={`truncate text-[11px] font-semibold text-white sm:text-xs ${placed ? "max-[359px]:hidden" : ""}`}>{name}</span>
+    </button>
+  );
+});
+
+export default function TechStack() {
+  const [picked, setPicked] = useState([]);
+  const rootRef = useRef(null);
+  const before = useRef(new Map());
+
+  // Remember where every brick is right before the layout changes.
+  const snapshot = useCallback(() => {
+    before.current = new Map(
+      Array.from(rootRef.current.querySelectorAll("[data-brick]"), (el) => [
+        el.dataset.brick,
+        el.getBoundingClientRect(),
+      ])
+    );
+  }, []);
+
+  const toggle = useCallback((name) => {
+    snapshot();
+    setPicked((list) =>
+      list.includes(name) ? list.filter((n) => n !== name) : [...list, name]
+    );
+  }, [snapshot]);
+
+  const setAll = (names) => {
+    snapshot();
+    setPicked(names);
+  };
+
+  // Animate each moved brick from its old spot to its new one.
+  // Only `transform` is animated, so the browser never re-lays out mid-flight.
+  useLayoutEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let order = 0;
+
+    rootRef.current.querySelectorAll("[data-brick]").forEach((el) => {
+      const from = before.current.get(el.dataset.brick);
+      if (!from) return;
+      el.getAnimations().forEach((a) => a.cancel());
+      const to = el.getBoundingClientRect();
+      const dx = from.left - to.left;
+      const dy = from.top - to.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+
+      const jump = Math.hypot(dx, dy) > 90;
+      const frames = jump
+        ? [
+            { transform: `translate(${dx}px, ${dy}px)` },
+            { transform: `translate(${dx / 2}px, ${Math.min(dy, 0) - 50}px)`, offset: 0.45 },
+            { transform: "translate(0, 0) scale(1.06, 0.9)", offset: 0.88 },
+            { transform: "translate(0, 0)" },
+          ]
+        : [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }];
+
+      el.style.zIndex = jump ? "30" : "";
+      const animation = el.animate(frames, {
+        duration: jump ? 520 : 220,
+        delay: Math.min(order++ * 18, 360),
+        easing: "cubic-bezier(.3,.7,.3,1)",
+        fill: "backwards",
+      });
+      animation.onfinish = () => { el.style.zIndex = ""; };
+    });
+  }, [picked]);
+
+  return (
+    // Breaks out of the narrow column so both halves have room.
+    <div ref={rootRef} className="relative left-1/2 w-[min(94vw,56rem)] -translate-x-1/2 select-none">
+      <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_22rem]">
+        {/* Parts tray */}
+        <div className="space-y-5">
+          {GROUPS.map((group) => (
+            <section key={group.title}>
+              <h3
+                className="mb-3 text-sm font-semibold text-neutral-900 dark:text-white"
+                style={{ fontFamily: "'Space Grotesk', sans-serif" }}
+              >
+                {group.title}
+              </h3>
+              <div className="grid grid-cols-2 gap-x-2 gap-y-3 min-[360px]:grid-cols-3">
+                {group.items.map(([name]) =>
+                  picked.includes(name) ? (
+                    // Empty slot keeps the tray from shifting under your cursor.
+                    <button
+                      key={name}
+                      type="button"
+                      onClick={() => toggle(name)}
+                      aria-label={`Remove ${name}`}
+                      className="h-11 min-w-0 cursor-pointer truncate rounded-[4px] border border-dashed border-neutral-300 px-2 text-[11px] text-neutral-500 dark:border-neutral-700"
+                    >
+                      {name}
+                    </button>
+                  ) : (
+                    <Brick key={name} tech={BY_NAME[name]} onToggle={toggle} />
+                  )
+                )}
               </div>
-              <div className="min-w-0">
-                <h3
-                  className="text-base font-semibold leading-tight text-neutral-900 dark:text-white"
-                  style={{ fontFamily: "'Space Grotesk', sans-serif" }}
-                >
-                  {title}
-                </h3>
-                <p className="text-xs leading-tight text-neutral-700 dark:text-neutral-300">
-                  {note}
-                </p>
-              </div>
+            </section>
+          ))}
+        </div>
+
+        {/* Build area */}
+        <div className="mx-auto flex w-full max-w-[22rem] flex-col self-start md:sticky md:top-6">
+          {/* col-reverse: base comes first in the DOM, so bricks cover its studs */}
+          <div className="flex h-[31rem] flex-col-reverse">
+            <div
+              className="relative flex h-14 shrink-0 items-center justify-between rounded-[4px] px-4 pb-1 text-neutral-900"
+              style={brickStyle("#f5c518", "#b88f06")}
+            >
+              <Studs count={12} color="#f5c518" edge="#b88f06" />
+              <span className="text-sm font-bold" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
+                My Stack
+              </span>
+              <span className="text-xs font-semibold tabular-nums" aria-live="polite">
+                {picked.length} / {ALL.length}
+              </span>
             </div>
 
-            <ToolDock items={items} label={title} size={56} />
+            {/* wrap-reverse: bricks fill from the bottom up */}
+            <div className="flex min-h-0 flex-1 flex-wrap-reverse content-start">
+              {picked.map((name) => (
+                <div key={name} style={{ width: `${(BY_NAME[name].studs / 12) * 100}%` }}>
+                  <Brick tech={BY_NAME[name]} onToggle={toggle} placed />
+                </div>
+              ))}
+            </div>
           </div>
-        ))}
+
+          <div className="mt-4 flex justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => setAll([...picked, ...ALL.map((t) => t.name).filter((n) => !picked.includes(n))])}
+              disabled={picked.length === ALL.length}
+              className="cursor-pointer rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white disabled:cursor-default disabled:opacity-40 dark:bg-white dark:text-neutral-900"
+            >
+              Build all
+            </button>
+            <button
+              type="button"
+              onClick={() => setAll([])}
+              disabled={picked.length === 0}
+              className="cursor-pointer rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium text-neutral-700 disabled:cursor-default disabled:opacity-40 dark:border-neutral-700 dark:text-neutral-300"
+            >
+              Reset
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );
