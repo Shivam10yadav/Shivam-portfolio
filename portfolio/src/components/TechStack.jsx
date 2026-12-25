@@ -102,7 +102,7 @@ const Brick = memo(function Brick({ tech, onToggle, placed }) {
       data-brick={name}
       onClick={() => onToggle(name)}
       aria-label={`${placed ? "Remove" : "Add"} ${name}`}
-      className="relative flex h-11 w-full min-w-0 cursor-pointer touch-manipulation items-center gap-1.5 rounded-[4px] px-1.5 pb-1 text-left hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400"
+      className={`relative flex h-11 w-full min-w-0 cursor-pointer touch-manipulation items-center gap-1.5 rounded-[4px] px-1.5 pb-1 text-left ${placed ? "max-md:justify-center max-md:px-0" : ""} hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400`}
       style={brickStyle(brick, edge)}
     >
       <Studs count={studs} color={brick} edge={edge} />
@@ -112,7 +112,7 @@ const Brick = memo(function Brick({ tech, onToggle, placed }) {
       >
         <Icon aria-hidden="true" size={15} style={{ color: fg }} />
       </span>
-      <span className={`truncate text-[11px] font-semibold text-white sm:text-xs ${placed ? "max-[359px]:hidden" : ""}`}>{name}</span>
+      <span className={`truncate text-[11px] font-semibold text-white sm:text-xs ${placed ? "max-md:hidden" : ""}`}>{name}</span>
     </button>
   );
 });
@@ -217,9 +217,9 @@ export default function TechStack() {
         </div>
 
         {/* Build area */}
-        <div className="mx-auto flex w-full max-w-[22rem] flex-col self-start md:sticky md:top-6">
+        <div className="order-first mx-auto flex w-full max-w-[22rem] flex-col self-start md:order-none md:sticky md:top-6">
           {/* col-reverse: base comes first in the DOM, so bricks cover its studs */}
-          <div className="flex h-[31rem] flex-col-reverse">
+          <div className="flex h-[12.5rem] flex-col-reverse md:h-[31rem]">
             <div
               className="relative flex h-14 shrink-0 items-center justify-between rounded-[4px] px-4 pb-1 text-neutral-900"
               style={brickStyle("#f5c518", "#b88f06")}
@@ -236,7 +236,12 @@ export default function TechStack() {
             {/* wrap-reverse: bricks fill from the bottom up */}
             <div className="flex min-h-0 flex-1 flex-wrap-reverse content-start">
               {picked.map((name) => (
-                <div key={name} style={{ width: `${(BY_NAME[name].studs / 12) * 100}%` }}>
+                <div
+                  key={name}
+                  // Phones: icon-only bricks, 8 per row. Wider screens: full names.
+                  className="w-[12.5%] md:w-[var(--w)]"
+                  style={{ "--w": `${(BY_NAME[name].studs / 12) * 100}%` }}
+                >
                   <Brick tech={BY_NAME[name]} onToggle={toggle} placed />
                 </div>
               ))}
