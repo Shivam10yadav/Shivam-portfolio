@@ -71,6 +71,28 @@ const ALL = GROUPS.flatMap(({ items, brick, edge }) =>
 );
 const BY_NAME = Object.fromEntries(ALL.map((t) => [t.name, t]));
 
+// The "stud click" is generated in code, so there is no audio file to load.
+let audio;
+function playStud(adding = true) {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  audio ||= new Ctx();
+  if (audio.state === "suspended") audio.resume();
+
+  const now = audio.currentTime;
+  const osc = audio.createOscillator();
+  const gain = audio.createGain();
+  osc.type = "triangle";
+  // A short falling "clack": higher when adding, lower when removing.
+  osc.frequency.setValueAtTime(adding ? 900 : 560, now);
+  osc.frequency.exponentialRampToValueAtTime(adding ? 220 : 140, now + 0.07);
+  gain.gain.setValueAtTime(0.25, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+  osc.connect(gain).connect(audio.destination);
+  osc.start(now);
+  osc.stop(now + 0.1);
+}
+
 function Studs({ count, color, edge }) {
   return (
     <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-full flex">
@@ -100,6 +122,7 @@ const Brick = memo(function Brick({ tech, onToggle, placed }) {
     <button
       type="button"
       data-brick={name}
+      data-placed={placed || undefined}
       onClick={() => onToggle(name)}
       aria-label={`${placed ? "Remove" : "Add"} ${name}`}
       className={`relative flex h-11 w-full min-w-0 cursor-pointer touch-manipulation items-center gap-1.5 rounded-[4px] px-1.5 pb-1 text-left ${placed ? "max-md:justify-center max-md:px-0" : ""} hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400`}
@@ -133,6 +156,8 @@ export default function TechStack() {
   }, []);
 
   const toggle = useCallback((name) => {
+    // A brick that is already on the tower has data-placed.
+    playStud(!rootRef.current.querySelector(`[data-brick="${name}"][data-placed]`));
     snapshot();
     setPicked((list) =>
       list.includes(name) ? list.filter((n) => n !== name) : [...list, name]
@@ -140,6 +165,7 @@ export default function TechStack() {
   }, [snapshot]);
 
   const setAll = (names) => {
+    playStud(names.length > 0);
     snapshot();
     setPicked(names);
   };
