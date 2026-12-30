@@ -63,7 +63,6 @@ import {
   SiVisualparadigm,
 } from "react-icons/si";
 import Footer from "./components/Footer";
-import WavingPortfolioLanding from "./components/WavingPortfolioLanding";
 import GithubActivity from "./components/GithubActivity";
 import Dock from "./components/Dock";
 import TechStack from "./components/TechStack";
@@ -77,7 +76,7 @@ import Education from "./components/Education";
 import Contact from "./components/Contact";
 import Experience from "./components/Experience";
 import ResumeSection from "./components/ResumeSection";
-
+import ClothHero from "./components/ClothHero";
 
 
 const fadeUp = {
@@ -563,7 +562,7 @@ function Portfolio({ theme, toggleTheme }) {
       <ScrollProgress />
 
 <div className="relative">
-  <WavingPortfolioLanding
+  <ClothHero
     name="Shivam Yadav"
     year="2026"
     roles={["Full Stack Developer", "Open To Work"]}

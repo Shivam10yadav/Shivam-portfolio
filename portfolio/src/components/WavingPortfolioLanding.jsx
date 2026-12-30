@@ -7,6 +7,8 @@
 // squeezing the wide desktop layout. The desktop layout is untouched.
 import * as React from "react";
 
+
+
 const useIsoLayoutEffect = typeof window !== "undefined" ? React.useLayoutEffect : React.useEffect;
 
 // #region sound
@@ -461,8 +463,7 @@ void main(){
 }`;
 
 // Paints one SVG node (and its children) onto a 2D canvas as it looks right now.
-function paintSvg(ctx, el, alpha, box, dpr) {
-  const tag = el.tagName;
+export function paintSvg(ctx, el, alpha, box, dpr) {  const tag = el.tagName;
   if (tag === "defs" || tag === "clipPath" || tag === "style" || tag === "title") return;
   const cs = getComputedStyle(el);
   if (cs.display === "none" || cs.visibility === "hidden") return;
