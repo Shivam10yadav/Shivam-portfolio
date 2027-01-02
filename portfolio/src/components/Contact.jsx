@@ -1,9 +1,10 @@
-import React, { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { useState } from "react";
+import { motion } from "framer-motion";
 import { FaArrowRight } from "react-icons/fa";
+import LanyardBadge from "./LanyardBadge";
 
 // Change this to your real email.
-const EMAIL = "you@example.com";
+const EMAIL = "shivam10yadav05@gmail.com";
 
 const links = [
   { label: "GitHub", handle: "Shivam10yadav", href: "https://github.com/Shivam10yadav/" },
@@ -12,10 +13,38 @@ const links = [
   { label: "Resume", handle: "PDF", href: "/resume.pdf" },
 ];
 
+const INK = "#b59a6c";
+const CARD = "#e8dfcc";
+const DARK = "#141312";
 const ease = [0.22, 1, 0.36, 1];
+const display = { fontFamily: "'Space Grotesk', 'Oswald', sans-serif" };
+
+function Ornament({ style }) {
+  const ring = Array.from({ length: 16 }, (_, i) => i * 22.5);
+  return (
+    <svg viewBox="-100 -100 200 200" fill="none" stroke={INK} strokeWidth="1.4" aria-hidden="true"
+      style={{ position: "absolute", pointerEvents: "none", maxWidth: "none", ...style }}>
+      {[96, 86, 60, 25].map((r) => <circle key={r} r={r} />)}
+      {ring.map((a) => <ellipse key={a} cy="-73" rx="6.5" ry="12" transform={`rotate(${a})`} />)}
+      {ring.map((a) => <circle key={"d" + a} cy="-91" r="1.8" fill={INK} transform={`rotate(${a + 11.25})`} />)}
+      <circle r="6" fill={INK} />
+    </svg>
+  );
+}
+
+function FlipButton({ onClick, children }) {
+  return (
+    <button type="button" onClick={onClick}
+      className="cursor-pointer text-[10px] font-semibold uppercase tracking-[0.22em] underline-offset-4 hover:underline focus-visible:underline">
+      {children} ↻
+    </button>
+  );
+}
 
 export default function Contact() {
+  const [showBack, setShowBack] = useState(false);
   const [copied, setCopied] = useState(false);
+  const flip = () => setShowBack((v) => !v);
 
   const copyEmail = async () => {
     try {
@@ -27,6 +56,60 @@ export default function Contact() {
     }
   };
 
+  const front = (
+    <div className="relative flex h-full flex-col px-6 pb-5 pt-12" style={{ color: DARK }}>
+      <Ornament style={{ width: 250, right: -125, top: 10, opacity: 0.55 }} />
+      <p className="relative text-[10px] font-semibold uppercase tracking-[0.25em]" style={{ color: "#7a6236" }}>
+        Open to work
+      </p>
+      <p className="relative mt-3 text-[30px] font-bold uppercase leading-none" style={display}>
+        Let's<br />build<br />something
+      </p>
+
+      <div className="relative -mx-6 -mb-5 mt-auto px-6 pb-5 pt-5" style={{ background: DARK, color: CARD, borderTopLeftRadius: 40 }}>
+        <a href={"mailto:" + EMAIL} className="group flex items-center justify-between rounded-full px-5 py-3 text-sm font-semibold transition-transform hover:-translate-y-0.5"
+          style={{ background: CARD, color: DARK }}>
+          Say hello
+          <FaArrowRight size={12} className="-rotate-45 transition-transform group-hover:translate-x-1" />
+        </a>
+        <a href={"mailto:" + EMAIL} className="mt-3 block truncate text-center font-mono text-xs underline-offset-4 hover:underline">
+          {EMAIL}
+        </a>
+        <div className="mt-4 flex items-center justify-between" style={{ color: INK }}>
+          <button type="button" onClick={copyEmail} aria-live="polite"
+            className="cursor-pointer text-[10px] font-semibold uppercase tracking-[0.22em] underline-offset-4 hover:underline">
+            {copied ? "Copied ✓" : "Copy email"}
+          </button>
+          <FlipButton onClick={flip}>My links</FlipButton>
+        </div>
+      </div>
+    </div>
+  );
+
+  const back = (
+    <div className="relative flex h-full flex-col px-6 pb-5 pt-12" style={{ color: DARK }}>
+      <Ornament style={{ width: 210, right: -80, bottom: -70, opacity: 0.5 }} />
+      <p className="text-2xl font-bold uppercase" style={display}>Find me</p>
+      <nav className="relative mt-4">
+        {links.map((l) => (
+          <a key={l.label} href={l.href} target="_blank" rel="noreferrer"
+            className="group flex items-center justify-between border-t py-2.5 last:border-b" style={{ borderColor: "rgba(20,19,18,0.18)" }}>
+            <span>
+              <span className="block text-lg font-semibold leading-tight transition-transform duration-300 group-hover:translate-x-1" style={display}>
+                {l.label}
+              </span>
+              <span className="block font-mono text-[10px] opacity-60">{l.handle}</span>
+            </span>
+            <FaArrowRight size={13} className="-rotate-45 transition-transform duration-300 group-hover:-translate-y-1 group-hover:translate-x-1" />
+          </a>
+        ))}
+      </nav>
+      <div className="relative mt-auto">
+        <FlipButton onClick={flip}>Back to front</FlipButton>
+      </div>
+    </div>
+  );
+
   return (
     <motion.section
       id="contact"
@@ -35,141 +118,39 @@ export default function Contact() {
       whileInView="show"
       viewport={{ once: true, margin: "-100px" }}
     >
-      {/* animated divider */}
       <motion.div
-        variants={{
-          hidden: { scaleX: 0 },
-          show: { scaleX: 1, transition: { duration: 1.1, ease } },
-        }}
+        variants={{ hidden: { scaleX: 0 }, show: { scaleX: 1, transition: { duration: 1.1, ease } } }}
         className="h-px w-full origin-left bg-[#d4d4d4] dark:bg-[#262626]"
       />
 
-      {/* status + label */}
-      <motion.div
-        variants={{
-          hidden: { opacity: 0, y: 10 },
-          show: { opacity: 1, y: 0, transition: { delay: 0.2, duration: 0.6 } },
-        }}
-        className="mt-10 flex items-center gap-3 font-mono text-sm uppercase tracking-[0.3em] text-[#737373] dark:text-[#a3a3a3]"
-      >
-
-        Contact · 
-      </motion.div>
-
-      {/* headline, two lines each sliding up from a mask */}
-      <h2
-        className="mt-6 text-5xl font-bold leading-[1.05] tracking-tight text-[#0a0a0a] dark:text-white sm:text-6xl"
-        style={{ fontFamily: "'Space Grotesk', sans-serif" }}
-      >
-        {["Let's build something", "worth shipping."].map((line, i) => (
-          <span key={line} className="block overflow-hidden pb-1">
-            <motion.span
-              variants={{
-                hidden: { y: "110%" },
-                show: {
-                  y: 0,
-                  transition: { delay: 0.3 + i * 0.12, duration: 0.9, ease },
-                },
-              }}
-              className={
-                "block " + (i === 1 ? "text-[#a3a3a3] dark:text-[#525252]" : "")
-              }
-            >
-              {line}
-            </motion.span>
-          </span>
-        ))}
-      </h2>
-
-      <motion.p
-        variants={{
-          hidden: { opacity: 0, y: 14 },
-          show: { opacity: 1, y: 0, transition: { delay: 0.6, duration: 0.7 } },
-        }}
-        className="mt-6 max-w-md leading-8 text-[#525252] dark:text-[#a3a3a3]"
-      >
-        I'm looking for my first developer role. If you have an opportunity, a
-        project, or a question, my inbox is open.
-      </motion.p>
-
-      {/* email actions */}
-      <motion.div
-        variants={{
-          hidden: { opacity: 0, y: 14 },
-          show: { opacity: 1, y: 0, transition: { delay: 0.75, duration: 0.7 } },
-        }}
-        className="mt-10 flex flex-wrap items-center gap-3"
-      >
-        <motion.a
-          href={"mailto:" + EMAIL}
-          whileHover={{ y: -2 }}
-          whileTap={{ scale: 0.97 }}
-          className="group inline-flex items-center gap-2 rounded-full bg-[#0a0a0a] px-6 py-3 text-sm font-semibold text-white dark:bg-white dark:text-[#0a0a0a]"
+      <div className="mt-10 grid items-center gap-10 lg:grid-cols-2">
+        <motion.div
+          variants={{ hidden: { opacity: 0, y: 14 }, show: { opacity: 1, y: 0, transition: { delay: 0.2, duration: 0.8, ease } } }}
         >
-          Say hello
-          <FaArrowRight
-            size={12}
-            className="-rotate-45 transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
-          />
-        </motion.a>
+          <p className="font-mono text-sm uppercase tracking-[0.3em] text-[#737373] dark:text-[#a3a3a3]">Contact</p>
+          <h2 className="mt-6 text-5xl font-bold leading-[1.05] tracking-tight text-[#0a0a0a] dark:text-white" style={display}>
+            Let's build something
+            <span className="block text-[#a3a3a3] dark:text-[#525252]">worth shipping.</span>
+          </h2>
+          <p className="mt-6 max-w-md leading-8 text-[#525252] dark:text-[#a3a3a3]">
+            I'm looking for my first developer role. If you have an opportunity, a
+            project, or a question, my inbox is open.
+          </p>
+          <p className="mt-4 font-mono text-xs text-[#737373]">Drag the badge. Tap it to flip.</p>
+        </motion.div>
 
-        <motion.button
-          type="button"
-          onClick={copyEmail}
-          whileTap={{ scale: 0.97 }}
-          className="inline-flex min-w-[11rem] items-center justify-center rounded-full border border-[#d4d4d4] px-6 py-3 font-mono text-xs tracking-wider text-[#525252] transition-colors hover:border-[#0a0a0a] hover:text-[#0a0a0a] dark:border-[#262626] dark:text-[#a3a3a3] dark:hover:border-white dark:hover:text-white"
-        >
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.span
-              key={copied ? "copied" : "email"}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2 }}
-            >
-              {copied ? "Copied ✓" : EMAIL}
-            </motion.span>
-          </AnimatePresence>
-        </motion.button>
-      </motion.div>
-
- 
-
-      {/* links */}
-      <div className="mt-16">
-        {links.map((l, i) => (
-          <motion.a
-            key={l.label}
-            href={l.href}
-            target="_blank"
-            rel="noreferrer"
-            variants={{
-              hidden: { opacity: 0, y: 14 },
-              show: {
-                opacity: 1,
-                y: 0,
-                transition: { delay: 0.9 + i * 0.08, duration: 0.6, ease },
-              },
-            }}
-            className="group flex items-center justify-between border-t border-[#e5e5e5] py-5 last:border-b dark:border-[#1f1f1f]"
-          >
-            <span
-              className="text-xl font-semibold text-[#0a0a0a] transition-transform duration-500 group-hover:translate-x-2 dark:text-white sm:text-2xl"
-              style={{ fontFamily: "'Space Grotesk', sans-serif" }}
-            >
-              {l.label}
-            </span>
-            <span className="flex items-center gap-4">
-              <span className="hidden font-mono text-xs tracking-wider text-[#737373] sm:inline">
-                {l.handle}
-              </span>
-              <FaArrowRight
-                size={14}
-                className="-rotate-45 text-[#a3a3a3] transition-all duration-500 group-hover:-translate-y-1 group-hover:translate-x-1 group-hover:text-[#0a0a0a] dark:text-[#525252] dark:group-hover:text-white"
-              />
-            </span>
-          </motion.a>
-        ))}
+        <LanyardBadge
+          front={front}
+          back={back}
+          showBack={showBack}
+          onFlip={flip}
+          cardWidth={264}
+          height={740}
+          inkColor={INK}
+          cardColor={CARD}
+          strapColor={DARK}
+          className="rounded-3xl bg-[#f3efe6] dark:bg-[#24201b]"
+        />
       </div>
     </motion.section>
   );
